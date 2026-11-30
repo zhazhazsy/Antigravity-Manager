@@ -180,11 +180,6 @@ pub fn open_mini_window(app: &tauri::AppHandle, rect: Option<tauri::Rect>) {
         };
 
         if !has_valid_custom_pos {
-            let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
-                MINI_WIDTH,
-                MINI_HEIGHT,
-            )));
-
             let monitor = window.current_monitor().ok().flatten();
             let (mon_x, mon_y, mon_w, mon_h, scale_factor) = if let Some(ref m) = monitor {
                 let pos = m.position();
@@ -201,8 +196,11 @@ pub fn open_mini_window(app: &tauri::AppHandle, rect: Option<tauri::Rect>) {
                 (0.0, 0.0, 1920.0, 1080.0, 1.0)
             };
 
-            let physical_w = MINI_WIDTH * scale_factor;
-            let physical_h = MINI_HEIGHT * scale_factor;
+            // 按窗口当前尺寸定位，保留前端测量得到的高度。
+            let (physical_w, physical_h) = window
+                .outer_size()
+                .map(|size| (f64::from(size.width), f64::from(size.height)))
+                .unwrap_or((MINI_WIDTH * scale_factor, MINI_HEIGHT * scale_factor));
 
             let (mut win_x, mut win_y) = if let Some(r) = rect {
                 let (tray_x, tray_y) = match r.position {

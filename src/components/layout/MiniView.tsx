@@ -8,6 +8,7 @@ import { useAccountStore } from '../../stores/useAccountStore';
 import { isTauri } from '../../utils/env';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import clsx from 'clsx';
 import {
@@ -36,7 +37,6 @@ export default function MiniView() {
     const { t } = useTranslation();
 
     const containerRef = useRef<HTMLDivElement>(null);
-    const lastWindowHeightRef = useRef<number>(0);
 
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [isSwitching, setIsSwitching] = useState(false);
@@ -183,32 +183,42 @@ export default function MiniView() {
         }
     }, [isPinned]);
 
-    // 根据实际渲染内容动态贴合窗口高度，消除底部空白
+    // 内容变化或重新唤起时，按实际可视高度校准窗口。
     useEffect(() => {
         if (!isTauri()) return;
         const el = containerRef.current;
         if (!el) return;
 
+        const miniWindow = getCurrentWindow();
         let rafId = 0;
         const syncWindowSize = () => {
             cancelAnimationFrame(rafId);
             rafId = requestAnimationFrame(() => {
-                const h = Math.ceil(el.getBoundingClientRect().height);
-                if (h >= 120 && h !== lastWindowHeightRef.current) {
-                    lastWindowHeightRef.current = h;
-                    getCurrentWindow().setSize(new LogicalSize(360, h)).catch(() => {});
-                }
+                const height = Math.ceil(el.getBoundingClientRect().height);
+                if (height <= 0 || height === window.innerHeight) return;
+
+                miniWindow.setSize(new LogicalSize(360, height)).catch((error) => {
+                    console.error('Failed to resize the mini window:', error);
+                });
             });
         };
 
-        syncWindowSize();
         const observer = new ResizeObserver(syncWindowSize);
-        observer.observe(el);
+        observer.observe(el, { box: 'border-box' });
+        window.addEventListener('resize', syncWindowSize);
+        const unlistenOnShow = listen('tray://show-mini-view', syncWindowSize).catch((error) => {
+            console.error('Failed to listen for mini window opening:', error);
+            return undefined;
+        });
+        syncWindowSize();
+
         return () => {
             cancelAnimationFrame(rafId);
             observer.disconnect();
+            window.removeEventListener('resize', syncWindowSize);
+            unlistenOnShow.then((unlisten) => unlisten?.()).catch(() => {});
         };
-    }, [displayedAccount?.id, showAccountList, activeTab, groupSummaries.length]);
+    }, []);
 
     // 支持 Esc 快捷键收起迷你悬浮窗至托盘
     useEffect(() => {
