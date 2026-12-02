@@ -302,23 +302,8 @@ function summarizeSupportedModels(models: ModelQuota[], key: 'gemini' | 'claude'
         };
     }
 
-    // 通用动态探测 Gemini 主版本与小版本分布（如 3.8, 3.1, 4.0 等）
-    const versions = new Set<string>();
-    for (const n of active) {
-        if (n.startsWith('gemini-')) {
-            const match = n.match(/gemini-(\d+(?:\.\d+)?)/i);
-            if (match) {
-                versions.add(match[1]);
-            }
-        }
-    }
-    const sortedVersions = Array.from(versions).sort((a, b) => parseFloat(b) - parseFloat(a));
-    let dynamicLabel: string | undefined;
-    if (sortedVersions.length > 0) {
-        dynamicLabel = `Gemini ${sortedVersions.slice(0, 2).join(' / ')}`;
-    }
+    // Gemini 分组统一展示简洁的 "Gemini" 名称（不拼接具体版本号，避免出现过时的 Gemini 4 / 3.8 等标签）
     return {
-        dynamicLabel,
         supportedModels: active,
     };
 }
