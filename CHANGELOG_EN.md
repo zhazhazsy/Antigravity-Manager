@@ -3,6 +3,11 @@
 > Complete version history for Antigravity Tools. Return to project home at [README.md](README.md).
 
 *   **Version History**:
+    *   **v5.0.5 (2026-12-03)**:
+        -   **[Anti-Risk Control] Current-Account-Only Quota Refresh & Removal of Ban Probe**:
+            -   **Current-Account-Only Quota Refresh**: Removed full-pool concurrent quota refresh and concurrency/sliding-delay settings; startup refresh, background auto-refresh, accounts page refresh, and post-warmup refresh now only refresh the currently active account.
+            -   **Remove Data-Plane Ban Probe**: Removed `probe_account_ban` inference probing so quota refresh, account addition, and batch import no longer send probe requests to `v1internal:generateContent`, while banned accounts short-circuit directly.
+
     *   **v5.0.4 (2026-11-20)**:
         > Evolving from v5.0.3 to v5.0.4 through 20 preview releases, this version delivers a comprehensive refactor of streaming zero-tampering contracts, stealth sideloading and anti-degradation architectures, seamless official Hub & IDE parity, and a resilient scheduling/self-healing core:
 
