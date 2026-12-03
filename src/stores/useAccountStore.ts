@@ -18,7 +18,7 @@ interface AccountState {
     deleteAccounts: (accountIds: string[]) => Promise<void>;
     switchAccount: (accountId: string, targetIde?: string) => Promise<void>;
     refreshQuota: (accountId: string) => Promise<void>;
-    refreshAllQuotas: () => Promise<accountService.RefreshStats>;
+    refreshCurrentAccountQuota: () => Promise<accountService.RefreshStats>;
     reorderAccounts: (accountIds: string[]) => Promise<void>;
 
     // 新增 actions
@@ -211,11 +211,14 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         }
     },
 
-    refreshAllQuotas: async () => {
+    refreshCurrentAccountQuota: async () => {
         set({ loading: true, error: null });
         try {
-            const stats = await accountService.refreshAllQuotas();
-            await get().fetchAccounts();
+            const stats = await accountService.refreshCurrentAccountQuota();
+            await Promise.all([
+                get().fetchCurrentAccount(),
+                get().fetchAccounts(),
+            ]);
             set({ loading: false });
             return stats;
         } catch (error) {

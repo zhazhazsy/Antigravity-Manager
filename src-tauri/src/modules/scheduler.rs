@@ -302,9 +302,11 @@ pub fn start_scheduler(app_handle: Option<tauri::AppHandle>) {
                         tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
                     }
 
-                    // Refresh UI
+                    // Refresh UI (current account only)
                     tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
-                    let _ = crate::commands::refresh_all_quotas_internal(handle_for_warmup).await;
+                    let _ =
+                        crate::commands::refresh_current_account_quota_internal(handle_for_warmup)
+                            .await;
                 });
             }
 

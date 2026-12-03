@@ -1,7 +1,7 @@
-//! 后台全量配额自动刷新调度器 (Fixes #3958)。
+//! 后台当前账号配额自动刷新调度器 (Fixes #3958)。
 //!
 //! 在后端常驻轮询协程中消费 `auto_refresh` 与 `refresh_interval` 配置，
-//! 确保无论在无头模式 (`--headless`) 还是 GUI 模式下均能独立且定时地刷新账号配额；
+//! 确保无论在无头模式 (`--headless`) 还是 GUI 模式下均能独立且定时地刷新当前激活账号配额；
 //! 同时收敛全局定时刷新权威来源，避免多前端窗口（如主窗口 + 悬浮窗）并发重复轮询。
 
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -148,7 +148,7 @@ pub fn start_auto_refresh(app_handle: Option<tauri::AppHandle>) {
             ) {
                 if let Some(guard) = try_acquire_refresh_lock() {
                     logger::log_info(&format!(
-                        "[AutoRefresh] ⏰ Refresh interval elapsed ({} mins). Auto-refreshing all account quotas in background...",
+                        "[AutoRefresh] ⏰ Refresh interval elapsed ({} mins). Auto-refreshing current account quota in background...",
                         app_config.refresh_interval
                     ));
 
@@ -158,7 +158,9 @@ pub fn start_auto_refresh(app_handle: Option<tauri::AppHandle>) {
                     // 异步执行刷新，防止长时间阻塞主轮询 tick
                     tokio::spawn(async move {
                         let _task_guard = guard;
-                        match crate::commands::refresh_all_quotas_internal(handle_clone).await {
+                        match crate::commands::refresh_current_account_quota_internal(handle_clone)
+                            .await
+                        {
                             Ok(stats) => {
                                 logger::log_info(&format!(
                                     "[AutoRefresh] ✅ Background auto-refresh completed: {}/{} success, {} failed",

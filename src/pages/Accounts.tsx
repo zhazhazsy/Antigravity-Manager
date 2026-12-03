@@ -452,7 +452,11 @@ function Accounts() {
   const [isRefreshConfirmOpen, setIsRefreshConfirmOpen] = useState(false);
 
   const handleRefreshClick = () => {
-    setIsRefreshConfirmOpen(true);
+    if (selectedIds.size > 0) {
+      setIsRefreshConfirmOpen(true);
+    } else {
+      void executeRefresh();
+    }
   };
 
   const executeRefresh = async () => {
@@ -484,10 +488,20 @@ function Accounts() {
           }
         });
       } else {
-        // 刷新所有
-        setRefreshingIds(new Set(accounts.map((a) => a.id)));
-        const stats = await useAccountStore.getState().refreshAllQuotas();
+        // 仅刷新当前激活账号
+        const activeAccount = useAccountStore.getState().currentAccount;
+        if (activeAccount) {
+          setRefreshingIds(new Set([activeAccount.id]));
+        }
+        const stats = await useAccountStore.getState().refreshCurrentAccountQuota();
         if (stats) {
+          if (stats.total === 0 && stats.failed === 0) {
+            showToast(
+              t("accounts.no_current_account", "当前没有可刷新的激活账号"),
+              "warning",
+            );
+            return;
+          }
           successCount = stats.success;
           failedCount = stats.failed;
           details.push(...stats.details);
@@ -496,7 +510,9 @@ function Accounts() {
 
       if (failedCount === 0) {
         showToast(
-          t("accounts.refresh_selected", { count: successCount }),
+          isBatch
+            ? t("accounts.refresh_selected", { count: successCount })
+            : t("dashboard.toast.refresh_success", "配额已刷新"),
           "success",
         );
       } else {

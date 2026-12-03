@@ -185,8 +185,8 @@ pub async fn fetch_account_quota(
     let mut account =
         modules::load_account(&account_id).map_err(crate::error::AppError::Account)?;
 
-    // 单账号手动刷新（显式用户意图）：强制执行最新封禁探针
-    let mut quota = modules::account::fetch_quota_with_retry_forced(&mut account).await?;
+    // 单账号手动刷新配额
+    let mut quota = modules::account::fetch_quota_with_retry(&mut account).await?;
 
     // 更新账号配额
     modules::update_account_quota(&account_id, quota.clone())
@@ -201,19 +201,20 @@ pub async fn fetch_account_quota(
 
 pub use modules::account::RefreshStats;
 
-/// 刷新所有账号配额 (内部实现)
-pub async fn refresh_all_quotas_internal(
+/// 刷新当前账号配额 (内部实现)
+pub async fn refresh_current_account_quota_internal(
     app_handle: Option<tauri::AppHandle>,
 ) -> Result<RefreshStats, String> {
-    let stats = modules::account::refresh_all_quotas_logic().await?;
+    let stats = modules::account::refresh_current_account_quota_logic().await?;
 
     // 记录刷新完成时间戳，供后台自动刷新调度器对齐周期 (Fixes #3958)
     modules::auto_refresh::record_refresh_timestamp(chrono::Utc::now().timestamp());
 
-    // 发送全局刷新事件给 UI (如果需要)
+    // 发送全局刷新事件给 UI 并更新托盘菜单
     if let Some(handle) = app_handle.as_ref() {
         use tauri::Emitter;
         let _ = handle.emit("accounts://refreshed", ());
+        crate::modules::tray::update_tray_menus(handle);
     }
 
     // 经典款配额耗尽自动热切换检查与执行
@@ -222,16 +223,24 @@ pub async fn refresh_all_quotas_internal(
     Ok(stats)
 }
 
-/// 刷新所有账号配额 (Tauri Command)
+/// 刷新当前账号配额 (Tauri Command)
 #[tauri::command]
-pub async fn refresh_all_quotas(app_handle: tauri::AppHandle) -> Result<RefreshStats, String> {
+pub async fn refresh_current_account_quota(
+    app_handle: tauri::AppHandle,
+) -> Result<RefreshStats, String> {
     let _guard = match modules::auto_refresh::try_acquire_refresh_lock() {
         Some(guard) => guard,
         None => {
             return Err("A quota refresh task is already in progress, please wait.".to_string());
         }
     };
-    refresh_all_quotas_internal(Some(app_handle)).await
+    refresh_current_account_quota_internal(Some(app_handle)).await
+}
+
+/// 刷新所有账号配额兼容别名（已收敛为仅刷新当前账号配额）
+#[tauri::command]
+pub async fn refresh_all_quotas(app_handle: tauri::AppHandle) -> Result<RefreshStats, String> {
+    refresh_current_account_quota(app_handle).await
 }
 
 /// 加载配置

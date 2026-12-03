@@ -7,7 +7,7 @@ import { cn } from '../../utils/cn';
 import { showToast } from '../common/ToastContainer';
 
 interface RefreshMenuControlProps {
-    /** 触发刷新回调（无选中时刷新所有，有选中时批量刷新选中） */
+    /** 触发刷新回调（无选中时刷新当前账号，有选中时批量刷新选中） */
     onRefresh: () => void;
     /** 当前是否正在执行刷新中 */
     isRefreshing: boolean;
@@ -18,10 +18,10 @@ interface RefreshMenuControlProps {
 
 /**
  * 复合刷新控制组件：
- * 1. 左侧为主按钮：点击立即执行刷新（刷新所有 / 刷新选中）；
+ * 1. 左侧为主按钮：点击立即执行刷新（刷新当前账号 / 刷新选中）；
  * 2. 右侧为下拉触发箭头：点击展开菜单（立即刷新、自动刷新配置）；
  * 3. 自动刷新二级菜单：鼠标悬浮或点击向左展开（大屏），在左侧空间不足时响应式自适应为手风琴折叠展开；
- * 4. 集成启动时刷新配额（开关+上限）与后台自动刷新开关，双端状态实时同步。
+ * 4. 集成启动时刷新当前账号配额开关与后台自动刷新开关，双端状态实时同步。
  */
 export default function RefreshMenuControl({
     onRefresh,
@@ -38,29 +38,13 @@ export default function RefreshMenuControl({
     // 二级菜单展开定位：'left' 为向左浮动（默认），'inline' 为窄屏下在菜单内部手风琴式折叠展开
     const [subPlacement, setSubPlacement] = useState<'left' | 'inline'>('left');
 
-    const [concurrencyDraft, setConcurrencyDraft] = useState('5');
-    const [delayDraft, setDelayDraft] = useState('0.2');
-
     const containerRef = useRef<HTMLDivElement>(null);
     const primaryMenuRef = useRef<HTMLDivElement>(null);
     const subMenuRef = useRef<HTMLDivElement>(null);
     const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const startupEnabled = config?.startup_refresh !== false;
-    const concurrency = config?.refresh_concurrency ?? 5;
-    const rawSlideDelay = config?.refresh_slide_delay_secs;
-    const slideDelay = typeof rawSlideDelay === 'number' && Number.isFinite(rawSlideDelay)
-        ? rawSlideDelay
-        : 0.2;
     const autoRefreshEnabled = !!config?.auto_refresh;
-
-    useEffect(() => {
-        setConcurrencyDraft(String(concurrency));
-    }, [concurrency]);
-
-    useEffect(() => {
-        setDelayDraft(String(Number(slideDelay.toFixed(2))));
-    }, [slideDelay]);
 
     // 计算二级菜单是向左展开还是内联手风琴折叠展开（响应式安全防遮蔽）
     const updatePlacement = useCallback(() => {
@@ -147,39 +131,19 @@ export default function RefreshMenuControl({
         }
     };
 
-    const commitConcurrency = () => {
-        const parsed = parseInt(concurrencyDraft, 10);
-        const next = Number.isNaN(parsed) ? 5 : Math.min(Math.max(parsed, 1), 20);
-        setConcurrencyDraft(String(next));
-        if (next !== concurrency) {
-            void persist({ refresh_concurrency: next });
-        }
-    };
-
-    const commitDelay = () => {
-        const parsed = parseFloat(delayDraft);
-        const next = Number.isFinite(parsed)
-            ? Number(Math.min(Math.max(parsed, 0), 10).toFixed(2))
-            : 0.2;
-        setDelayDraft(String(next));
-        if (next !== slideDelay) {
-            void persist({ refresh_slide_delay_secs: next });
-        }
-    };
-
-    const limitBadgeText = !startupEnabled
-        ? t('accounts.startup_refresh_off', '关')
-        : `${concurrency}并`;
+    const limitBadgeText = startupEnabled || autoRefreshEnabled
+        ? t('accounts.auto_refresh_on', '开')
+        : t('accounts.startup_refresh_off', '关');
 
     const buttonLabel = isRefreshing
         ? t('common.loading')
         : selectedCount > 0
             ? t('accounts.refresh_selected', { count: selectedCount })
-            : t('accounts.refresh_all', '刷新所有');
+            : t('accounts.refresh_current', '刷新当前账号');
 
     const buttonTitle = selectedCount > 0
         ? t('accounts.refresh_selected', { count: selectedCount })
-        : t('accounts.refresh_all', '刷新所有');
+        : t('accounts.refresh_current', '刷新当前账号');
 
     return (
         <div ref={containerRef} className={cn("relative inline-flex items-center shrink-0", className)}>
@@ -257,7 +221,7 @@ export default function RefreshMenuControl({
                             <span className="truncate">
                                 {selectedCount > 0
                                     ? t('accounts.refresh_selected', { count: selectedCount })
-                                    : t('accounts.refresh_now', '立即刷新')}
+                                    : t('accounts.refresh_current', '刷新当前账号')}
                             </span>
                         </div>
                         {isRefreshing && (
@@ -283,7 +247,7 @@ export default function RefreshMenuControl({
                                     : "text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-base-200"
                             )}
                             onClick={toggleSubMenu}
-                            title={t('accounts.startup_refresh_tooltip', '账号加载完成后异步刷新一次全部配额（滑动窗口：最多 5 个账号并发，按配置延迟让位）')}
+                            title={t('accounts.startup_refresh_tooltip', '账号加载完成后异步刷新一次当前账号配额')}
                         >
                             <div className="flex items-center gap-2 min-w-0">
                                 <Clock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
@@ -328,7 +292,7 @@ export default function RefreshMenuControl({
                                     <div className="absolute -right-2 top-0 bottom-0 w-3 pointer-events-auto" />
                                 )}
 
-                                {/* 二级面板内容：启动时刷新配额与账号上限 */}
+                                {/* 二级面板内容：启动时刷新当前账号配额与后台自动刷新开关 */}
                                 <div>
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="min-w-0">
@@ -348,59 +312,6 @@ export default function RefreshMenuControl({
                                             />
                                             <div className="w-9 h-5 bg-gray-200 dark:bg-base-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500 shadow-inner"></div>
                                         </label>
-                                    </div>
-
-                                    {/* 同时探测账号数输入 */}
-                                    <div className="mt-3 pt-3 border-t border-gray-100 dark:border-base-300">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <label className="text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
-                                                {t('settings.account.refresh_concurrency', '同时探测账号数')}
-                                            </label>
-                                            <input
-                                                type="number"
-                                                className="w-16 px-2 py-1 bg-gray-50 dark:bg-base-200 border border-gray-200 dark:border-base-300 rounded-md focus:ring-2 focus:ring-blue-500 outline-none text-xs font-bold text-blue-600 dark:text-blue-400 text-center"
-                                                min="1"
-                                                max="20"
-                                                value={concurrencyDraft}
-                                                onChange={(e) => setConcurrencyDraft(e.target.value)}
-                                                onBlur={commitConcurrency}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') {
-                                                        e.currentTarget.blur();
-                                                    }
-                                                }}
-                                            />
-                                        </div>
-                                        <p className="mt-1.5 text-[10px] leading-relaxed text-gray-400 dark:text-gray-500">
-                                            {t('settings.account.refresh_concurrency_hint', '批量刷新与启动探测时的同时探测账号数（滑动窗口容量），默认 5，范围 1~20。')}
-                                        </p>
-                                    </div>
-
-                                    {/* 滑动窗口延迟输入 */}
-                                    <div className="mt-3 pt-3 border-t border-gray-100 dark:border-base-300">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <label className="text-[11px] font-bold text-gray-600 dark:text-gray-300 uppercase tracking-wider">
-                                                {t('settings.account.refresh_slide_delay', '滑动窗口延迟（秒）')}
-                                            </label>
-                                            <input
-                                                type="number"
-                                                className="w-16 px-2 py-1 bg-gray-50 dark:bg-base-200 border border-gray-200 dark:border-base-300 rounded-md focus:ring-2 focus:ring-blue-500 outline-none text-xs font-bold text-blue-600 dark:text-blue-400 text-center"
-                                                min="0"
-                                                max="10"
-                                                step="0.1"
-                                                value={delayDraft}
-                                                onChange={(e) => setDelayDraft(e.target.value)}
-                                                onBlur={commitDelay}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === 'Enter') {
-                                                        e.currentTarget.blur();
-                                                    }
-                                                }}
-                                            />
-                                        </div>
-                                        <p className="mt-1.5 text-[10px] leading-relaxed text-gray-400 dark:text-gray-500">
-                                            {t('settings.account.refresh_slide_delay_hint', '一个账号刷新完成后等待该秒数再让位给下一个账号；并发上限固定为 5。')}
-                                        </p>
                                     </div>
 
                                     {/* 二级面板扩展：后台自动刷新开关 */}

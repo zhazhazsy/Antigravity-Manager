@@ -1,9 +1,7 @@
-//! 应用启动后的异步全量配额刷新。
+//! 应用启动后的异步当前账号配额刷新。
 //!
 //! 账号加载就绪后单进程触发一次，受 `startup_refresh` 开关控制；
-//! 实际刷新由 `refresh_all_quotas_logic` 以滑动窗口执行，
-//! 并发账号数受 `refresh_concurrency`（默认 5）控制，
-//! 每个账号完成后按 `refresh_slide_delay_secs`（默认 0.2 秒）让位给下一个。
+//! 实际刷新仅针对当前激活账号执行，不并发遍历全号池。
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -17,10 +15,10 @@ const ACCOUNT_READY_TIMEOUT: Duration = Duration::from_secs(60);
 /// 账号索引就绪轮询间隔
 const ACCOUNT_READY_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
-/// 单进程只允许触发一次，避免代理重启、多窗口或重复 setup 造成多次全量刷新
+/// 单进程只允许触发一次，避免代理重启、多窗口或重复 setup 造成多次启动刷新
 static STARTUP_REFRESH_TRIGGERED: AtomicBool = AtomicBool::new(false);
 
-/// 在后台等待账号加载就绪，然后异步刷新一次全部账号配额。
+/// 在后台等待账号加载就绪，然后异步刷新一次当前账号配额。
 pub fn spawn_startup_quota_refresh(app_handle: Option<tauri::AppHandle>) {
     if STARTUP_REFRESH_TRIGGERED.swap(true, Ordering::SeqCst) {
         return;
@@ -76,12 +74,19 @@ pub fn spawn_startup_quota_refresh(app_handle: Option<tauri::AppHandle>) {
             }
         }
 
+        let Some(_guard) = crate::modules::auto_refresh::try_acquire_refresh_lock() else {
+            logger::log_info(
+                "[StartupRefresh] A quota refresh task is already in progress, skipping startup refresh",
+            );
+            return;
+        };
+
         logger::log_info(&format!(
-            "[StartupRefresh] {} accounts are ready, starting asynchronous refresh of all quotas...",
+            "[StartupRefresh] {} accounts loaded, starting asynchronous quota refresh for current account...",
             account_count
         ));
 
-        match crate::commands::refresh_all_quotas_internal(app_handle).await {
+        match crate::commands::refresh_current_account_quota_internal(app_handle).await {
             Ok(stats) => logger::log_info(&format!(
                 "[StartupRefresh] Startup quota refresh completed: {}/{} success, {} failed",
                 stats.success, stats.total, stats.failed

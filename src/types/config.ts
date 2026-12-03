@@ -23,12 +23,8 @@ export interface AppConfig {
     theme: string;
     auto_refresh: boolean;
     refresh_interval: number;
-    /** 启动完成、账号加载就绪后异步刷新一次全部配额 */
+    /** 启动完成、账号加载就绪后异步刷新一次当前激活账号配额 */
     startup_refresh?: boolean;
-    /** 批量配额刷新与启动探测时的同时探测账号数（滑动窗口容量），默认 5，范围 1~20 */
-    refresh_concurrency?: number;
-    /** 全量配额刷新的滑动窗口延迟（秒）；账号完成后等待该时间再让位给下一个账号 */
-    refresh_slide_delay_secs?: number;
     auto_switch_classic_depleted?: boolean; // [NEW] 兼容旧版开关
     classic_auto_switch?: ClassicAutoSwitchConfig; // [NEW] 经典款配额自动热切换配置
     default_export_path?: string;

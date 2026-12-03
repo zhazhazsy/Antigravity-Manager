@@ -57,8 +57,8 @@ export interface RefreshStats {
     details: string[];
 }
 
-export async function refreshAllQuotas(): Promise<RefreshStats> {
-    return await invoke('refresh_all_quotas');
+export async function refreshCurrentAccountQuota(): Promise<RefreshStats> {
+    return await invoke('refresh_current_account_quota');
 }
 
 // OAuth

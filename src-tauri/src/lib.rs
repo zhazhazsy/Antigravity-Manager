@@ -561,6 +561,7 @@ pub fn run() {
             commands::get_active_clients_status,
             // Quota commands
             commands::fetch_account_quota,
+            commands::refresh_current_account_quota,
             commands::refresh_all_quotas,
             // Config commands
             commands::load_config,
